@@ -9,3 +9,7 @@ __pycache__/
 data/
 outputs/
 .DS_Store
+
+
+# Streamlit local credentials
+.streamlit/secrets.toml
