@@ -4,6 +4,7 @@ from datetime import datetime, timezone, timedelta
 import streamlit as st
 from analytics import YouTubeClient
 from config import get_api_key
+from video_relevance import DEFAULT_VIDEO_KEYWORDS
 from video_presentation import video_table_html
 from video_monitor import search_videos, export_videos, quota_estimate
 
@@ -15,7 +16,7 @@ def render():
     with st.form('video_search'):
         start = st.date_input('开始日期（UTC，包含当天）', today-timedelta(days=7))
         end = st.date_input('结束日期（UTC，包含当天）', today)
-        text = st.text_area('搜索关键词（每行一个）', 'City Masterplan\n城市蓝图')
+        text = st.text_area('搜索关键词（每行一个）', DEFAULT_VIDEO_KEYWORDS)
         excluded = st.text_area('排除官方 Channel ID（每行一个，可留空）', '')
         count = st.number_input('每个关键词最多搜索视频数', 1, 500, 50)
         st.caption('每页最多50条；每词最多ceil(上限/50)页。单次最多20词。重复视频合并但保留所有匹配关键词。')
@@ -63,6 +64,8 @@ def render():
         if 'known_video_diagnostic' in st.session_state:
             report = st.session_state['known_video_diagnostic']
             st.caption('上次执行的诊断目标：' + report['videoId'])
+            if report.get('relevance'):
+                st.write('相关性判断：', report['relevance'])
             if report['metadata']:
                 st.write(report['metadata'])
             for finding in report['findings']:
@@ -71,14 +74,17 @@ def render():
                 st.warning(warning)
             st.dataframe(report['queries'], hide_index=True, width='stretch')
             st.write('诊断请求估算：', quota_estimate(report['calls']))
-    st.caption('API搜索可能包含无关内容；为避免漏掉Reaction/转载，本模式不额外要求标题出现game或完整游戏名。请人工审核。未限制国家/语言，不代表全网完整结果。')
+    st.caption('仅保留标题或简介明确提及City Masterplan或城市蓝图的视频，兼容大小写、空格、标点及繁体；泛城建词不作相关依据。API搜索并不保证精确或完整，仍建议人工审核。')
     if 'video_monitor_result' in st.session_state:
         frame, warnings, calls, diagnostics, a, b = st.session_state['video_monitor_result']
         st.caption('显示的是上次已执行搜索：UTC %s 至 %s（含首尾日期）；修改条件后需再次点击搜索。' % (a, b))
         for warning in warnings:
             st.warning(warning)
         st.write('实际请求及估算：', quota_estimate(calls))
-        st.write('搜索诊断：', diagnostics)
+        st.write('搜索诊断：', {k:v for k,v in diagnostics.items() if k != '相关性过滤明细'})
+        if diagnostics.get('相关性过滤明细'):
+            with st.expander('相关性过滤明细（不进入结果或Excel）'):
+                st.dataframe(diagnostics['相关性过滤明细'], hide_index=True, width='stretch')
         if frame.empty:
             st.info('本次没有可展示的视频。')
         else:
@@ -88,4 +94,5 @@ def render():
             st.download_button('导出视频 Excel（当前排序）', export_videos(frame, order), 'Latest_Videos.xlsx',
                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     st.caption('配额实际以Google Cloud控制台为准。旧口径预算按搜索100单位/次、读取1单位/次；新Search Queries独立桶可按实际搜索请求数参考。每次点击重新调用API，普通排序和下载不会重复搜索。')
+
 

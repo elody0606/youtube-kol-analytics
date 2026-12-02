@@ -3,6 +3,7 @@ import re
 from urllib.parse import urlparse, parse_qs
 from analytics import APIError, date
 from video_monitor import utc_bounds, stamp
+from video_relevance import relevance, normalize
 
 
 def parse_video_id(value):
@@ -56,6 +57,9 @@ def diagnose_video(client, value, start_day, end_day, keywords, per_keyword=50, 
         return finish()
     video = videos[0]
     s, status = video.get('snippet', {}), video.get('status', {})
+    judgment = relevance(s)
+    report['relevance'] = judgment
+    report['findings'].append(('相关性通过：' if judgment['相关'] else '相关性过滤：') + judgment['原因'])
     published = date(s['publishedAt']) if s.get('publishedAt') else None
     public = status.get('privacyStatus')
     in_window = start <= published < end if published else None
@@ -76,7 +80,7 @@ def diagnose_video(client, value, start_day, end_day, keywords, per_keyword=50, 
             break
         row = {'关键词':keyword, '目标是否返回':False, '读取页数':0, '返回条数':0,
                '分页截断':False, '请求失败':False,
-               '标题简介字面包含关键词':keyword.casefold() in text}
+               '标题简介字面包含关键词':normalize(keyword) in normalize(text)}
         token, remaining, tokens = None, per_keyword, set()
         while remaining > 0:
             if token in tokens:
@@ -106,7 +110,7 @@ def diagnose_video(client, value, start_day, end_day, keywords, per_keyword=50, 
         report['queries'].append(row)
     returned = any(q['目标是否返回'] for q in report['queries'])
     if returned:
-        report['findings'].append('搜索API已返回目标ID；若日期/公开状态合格且未被官方ID排除，正常监测应保留。')
+        report['findings'].append('搜索API已返回目标ID；若日期/公开状态及相关性合格且未被官方ID排除，正常监测应保留。')
     else:
         report['findings'].append('API搜索未返回：仅说明本次实际读取的搜索页未出现目标ID，不表示视频不存在。')
         if any(q['分页截断'] for q in report['queries']):
@@ -115,5 +119,6 @@ def diagnose_video(client, value, start_day, end_day, keywords, per_keyword=50, 
             report['findings'].append('部分搜索未完成，不能视为已穷尽关键词结果。')
         if not any(q['标题简介字面包含关键词'] for q in report['queries']):
             report['findings'].append('关键词字面不匹配提示：标题/简介未包含原始完整搜索词；YouTube搜索并非字面匹配，不能据此断定未返回原因。')
-    report['findings'].append('新视频监测没有额外的标题相关性过滤，也没有频道数量限制；按ID详情只展示于诊断，不会插入搜索列表或Excel。')
+    report['findings'].append('新视频监测要求标题或简介明确提及完整游戏名，不设频道数量限制；按ID详情只展示于诊断，不会插入搜索列表或Excel。')
     return finish()
+

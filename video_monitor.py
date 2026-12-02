@@ -4,6 +4,7 @@ from io import BytesIO
 
 import pandas as pd
 from analytics import APIError, date, number
+from video_relevance import relevance
 
 COLUMNS = ['视频ID', '标题', '视频链接', '频道ID', '频道名称', '频道链接', '发布时间 UTC',
            '播放量', '点赞数', '评论数', '匹配关键词']
@@ -44,7 +45,7 @@ def search_videos(client, start_day, end_day, keywords, per_keyword=50, excluded
     now = datetime.now(timezone.utc)
     fatal = False
     diagnostics = {'搜索返回条数': 0, '重复视频条数': 0, '官方ID排除': 0,
-                   '时间或可见性排除': 0, '详情不可用': 0}
+                   '时间或可见性排除': 0, '详情不可用': 0, '相关性过滤': 0, '相关性过滤明细': []}
     for keyword in queries:
         if fatal:
             break
@@ -97,6 +98,13 @@ def search_videos(client, start_day, end_day, keywords, per_keyword=50, excluded
                     if (not start <= published < end or published > now or
                         video.get('status', {}).get('privacyStatus') != 'public'):
                         diagnostics['时间或可见性排除'] += 1
+                        continue
+                    judgment = relevance(snippet)
+                    if not judgment['相关']:
+                        diagnostics['相关性过滤'] += 1
+                        diagnostics['相关性过滤明细'].append({'视频ID': video['id'],
+                            '标题': snippet.get('title'), '频道名称': snippet.get('channelTitle'),
+                            '原因': judgment['原因'], '命中字段': judgment['命中字段']})
                         continue
                     stats = video.get('statistics', {})
                     details[video['id']] = {'视频ID': video['id'], '标题': snippet['title'],
@@ -151,3 +159,4 @@ def export_videos(frame, order='最新在前'):
                 if isinstance(url, str) and url.startswith('https://www.youtube.com/'):
                     sheet.write_url(row_index, col, url, link_format, str(row[label]))
     return output.getvalue()
+

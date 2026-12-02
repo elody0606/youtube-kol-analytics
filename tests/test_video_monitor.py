@@ -21,7 +21,7 @@ class Client:
             return {'items':[{'id':{'videoId':v}} for v in ids], **({'nextPageToken':'next'} if 'pageToken' not in params else {})}
         if endpoint == 'videos':
             times = {'a':'2026-01-01T00:00:00Z','b':'2026-01-02T23:59:59Z','c':'2026-01-02T12:00:00Z','official':'2026-01-02T10:00:00Z','outside':'2025-12-31T23:59:59Z','end':'2026-01-03T00:00:00Z'}
-            return {'items':[{'id':v, 'snippet':{'title':'=Reaction '+v,'channelId':'official_id' if v=='official' else 'third_'+v,'channelTitle':'City Masterplan','publishedAt':times[v]},'statistics':{'viewCount':'0'},'status':{'privacyStatus':'public'}} for v in params['id'].split(',')]}
+            return {'items':[{'id':v, 'snippet':{'title':'=City Masterplan Reaction '+v,'channelId':'official_id' if v=='official' else 'third_'+v,'channelTitle':'City Masterplan','publishedAt':times[v]},'statistics':{'viewCount':'0'},'status':{'privacyStatus':'public'}} for v in params['id'].split(',')]}
         raise AssertionError(endpoint)
 
 class VideoTests(unittest.TestCase):
@@ -91,4 +91,5 @@ class VideoTests(unittest.TestCase):
             self.assertEqual(len(app.exception),0)
             self.assertTrue(any('新视频监测结果' in element.value for element in app.markdown))
             self.assertEqual(len(app.get('download_button')),1)
+
 
