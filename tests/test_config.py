@@ -29,8 +29,12 @@ class ConfigTests(unittest.TestCase):
     def test_cloud_key_reaches_client_without_network(self):
         root = Path(__file__).resolve().parents[1]
         with patch('requests.sessions.Session.request', side_effect=AssertionError('network forbidden')), patch('analytics.YouTubeClient') as client, patch('analytics.collect', return_value=([], [], [])):
-            app = AppTest.from_file(str(root/'app.py')).run()
+            app = AppTest.from_file(str(root/'app.py'))
+            app.secrets['APP_PASSWORD'] = 'offline-test-only'
+            app.session_state['authenticated'] = True
+            app.run()
             app.secrets['YOUTUBE_API_KEY'] = 'fake-cloud'
             app.button[0].click().run()
             self.assertEqual(len(app.exception), 0)
             client.assert_called_once_with('fake-cloud')
+

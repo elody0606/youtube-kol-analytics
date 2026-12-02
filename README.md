@@ -76,3 +76,21 @@ requirements.txt 可用于Cloud Linux环境，现有依赖均无需额外系统�
 云端访问控制请使用Community Cloud的分享/可见性设置，按团队需求限制访问。本工具没有额外登录模块；能够使用应用的人可触发调用同一项目配额。会话数据不会作为长期存储，重启/休眠后应重新采集，请及时下载Excel。不要依赖本地 `.env` 被上传到云端。密钥若限制为本机IP，可能无法从云端使用，请在Google Cloud核对限制；仍应将API范围限定为YouTube Data API v3。
 
 官方文档：[部署](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy)、[Secrets管理](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/secrets-management)。开发离线测试在Mac执行，Cloud Linux/Python 3.12的最终启动需部署后检查。
+
+
+## 共享访问密码（公开网页、小范围使用）
+
+在 Streamlit Community Cloud 应用 **Settings → Secrets**（首次部署为 **Advanced settings → Secrets**）同时配置两个顶层值：
+
+```toml
+APP_PASSWORD = "替换成自己设置的长且不易猜测的共享密码"
+YOUTUBE_API_KEY = "替换成自己的YouTube密钥"
+```
+
+保存，按Cloud提示重启/刷新。不要把真实密码或密钥提交到仓库、PR、Issue或聊天。APP_PASSWORD必须是非空字符串，未配置时应用拒绝进入，不会退回无密码访问。
+
+本地运行也需要配置访问密码：在项目中建立 `.streamlit/secrets.toml`，写入APP_PASSWORD（已由.gitignore排除）。YouTube密钥仍可放在原有.env中；其读取优先级不变。APP_PASSWORD只从Streamlit Secrets读取，不从.env读取。
+
+打开网页先输入隐藏显示的访问密码。验证通过前没有搜索、历史结果或导出界面，也不会读取YouTube密钥或调用API。成功后仅在当前Streamlit会话中保存已验证状态，输入的密码从会话控件状态移除，使用hmac.compare_digest比较UTF-8字节。新会话需重新输入密码。更换共享密码后应重启应用，使已有会话重新验证。
+
+这是一人维护、少数同事共享的轻量密码门禁，没有数据库、个人账号、登录审计或自动限流。请私下发送共享密码，并避免在公共电脑保留已登录网页。通过验证的用户共用同一YouTube配额。部署后先验证错误密码无法进入，再用正确密码进入演示模式检查下载，不消耗API配额。
