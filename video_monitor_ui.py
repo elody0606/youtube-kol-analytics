@@ -34,6 +34,42 @@ def render():
                 with st.spinner('搜索中…'):
                     frame, warnings, calls, diagnostics = search_videos(YouTubeClient(key), start, end, queries, int(count), excluded.splitlines())
                 st.session_state['video_monitor_result'] = (frame, warnings, calls, diagnostics, start, end)
+    with st.expander('已知视频 URL / ID 搜索诊断'):
+        st.caption('独立诊断会调用详情API及限定页数的搜索API，消耗配额；不会向正常搜索结果或Excel补入已知视频。')
+        with st.form('known_video_diagnostic_form'):
+            known = st.text_input('已知视频URL或ID')
+            diag_start = st.date_input('诊断开始日期（UTC）', start)
+            diag_end = st.date_input('诊断结束日期（UTC，含当天）', end)
+            diag_keywords = st.text_area('诊断关键词（每行一个）', text)
+            diag_excluded = st.text_area('诊断排除频道ID（每行一个）', excluded)
+            diag_count = st.number_input('诊断每关键词搜索上限', 1, 500, int(count))
+            run_diagnostic = st.form_submit_button('执行已知视频诊断（消耗API配额）')
+        if run_diagnostic:
+            from video_diagnostics import diagnose_video, parse_video_id
+            try:
+                parse_video_id(known)
+                if diag_start > diag_end:
+                    raise ValueError('开始日期不能晚于结束日期。')
+                key = get_api_key()
+                if not key:
+                    st.error('请配置YOUTUBE_API_KEY。')
+                else:
+                    with st.spinner('独立诊断中…'):
+                        st.session_state['known_video_diagnostic'] = diagnose_video(YouTubeClient(key), known,
+                            diag_start, diag_end, diag_keywords.splitlines(), int(diag_count), diag_excluded.splitlines())
+            except ValueError as exc:
+                st.error(str(exc))
+        if 'known_video_diagnostic' in st.session_state:
+            report = st.session_state['known_video_diagnostic']
+            st.caption('上次执行的诊断目标：' + report['videoId'])
+            if report['metadata']:
+                st.write(report['metadata'])
+            for finding in report['findings']:
+                st.info(finding)
+            for warning in report['warnings']:
+                st.warning(warning)
+            st.dataframe(report['queries'], hide_index=True, width='stretch')
+            st.write('诊断请求估算：', quota_estimate(report['calls']))
     st.caption('API搜索可能包含无关内容；为避免漏掉Reaction/转载，本模式不额外要求标题出现game或完整游戏名。请人工审核。未限制国家/语言，不代表全网完整结果。')
     if 'video_monitor_result' in st.session_state:
         frame, warnings, calls, diagnostics, a, b = st.session_state['video_monitor_result']
