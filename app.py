@@ -8,6 +8,11 @@ from analytics import DEFAULT_KEYWORDS, YouTubeClient, collect, demo, excel_byte
 
 st.set_page_config(page_title='Cities: Skylines KOL Analytics', page_icon='🏙️', layout='wide')
 require_password()
+mode = st.sidebar.radio('功能模式', ['KOL Analytics', '新视频监测'])
+if mode == '新视频监测':
+    from video_monitor_ui import render
+    render()
+    st.stop()
 st.title('🏙️ Cities: Skylines YouTube KOL Analytics')
 st.caption('官方 YouTube Data API v3 · 公开数据 · 可解释评分')
 with st.sidebar:
@@ -69,6 +74,7 @@ with st.expander('评分与数据口径（建议阅读）'):
 - 相关性是关键词启发式，不代表人工审核；其他城市建设游戏可能相关性得分低。
 - 包含 Shorts 与已发布直播回放，不含未来首映；API 可能存在延迟，近期样本少于20时按实际数量计算。
 - 不推断观众地区或把频道所在地当成可靠受众数据。评分是筛选参考，不代表合作效果保证。''')
+
 
 
 
