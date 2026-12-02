@@ -4,6 +4,7 @@ from datetime import datetime, timezone, timedelta
 import streamlit as st
 from analytics import YouTubeClient
 from config import get_api_key
+from video_presentation import video_table_html
 from video_monitor import search_videos, export_videos, quota_estimate
 
 
@@ -81,10 +82,10 @@ def render():
         if frame.empty:
             st.info('本次没有可展示的视频。')
         else:
-            order = st.selectbox('发布时间排序', ['最新在前', '最早在前'])
-            display = frame.sort_values(['发布时间 UTC', '视频ID'], ascending=[order == '最早在前', True])
-            st.dataframe(display, hide_index=True, width='stretch', column_config={
-                '视频链接': st.column_config.LinkColumn(), '频道链接': st.column_config.LinkColumn()})
-            st.download_button('导出视频 Excel（最新在前）', export_videos(frame), 'Latest_Videos.xlsx',
+            order = st.selectbox('结果排序', ['最新在前', '播放量最高在前', '最早在前'])
+            # Escaped HTML allows per-row channel/title link labels without exposing IDs.
+            st.markdown(video_table_html(frame, order), unsafe_allow_html=True)
+            st.download_button('导出视频 Excel（当前排序）', export_videos(frame, order), 'Latest_Videos.xlsx',
                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     st.caption('配额实际以Google Cloud控制台为准。旧口径预算按搜索100单位/次、读取1单位/次；新Search Queries独立桶可按实际搜索请求数参考。每次点击重新调用API，普通排序和下载不会重复搜索。')
+

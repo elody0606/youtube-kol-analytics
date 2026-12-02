@@ -89,5 +89,6 @@ class VideoTests(unittest.TestCase):
             app.number_input[0].set_value(7)
             app.button[0].click().run()
             self.assertEqual(len(app.exception),0)
-            self.assertEqual(len(app.dataframe),1)
+            self.assertTrue(any('新视频监测结果' in element.value for element in app.markdown))
             self.assertEqual(len(app.get('download_button')),1)
+
