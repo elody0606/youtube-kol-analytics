@@ -129,20 +129,25 @@ def quota_estimate(calls):
             '旧配额口径保守预算单位': search*100+other}
 
 
-def export_videos(frame):
+def export_videos(frame, order='最新在前'):
+    from video_presentation import presentation_frame
+    ordered = presentation_frame(frame, order, include_id=True)
+    ordered['发布时间（UTC）'] = pd.to_datetime(ordered['发布时间（UTC）'], utc=True).dt.tz_localize(None)
     output = BytesIO()
-    with pd.ExcelWriter(output, engine='xlsxwriter', engine_kwargs={'options': {
+    with pd.ExcelWriter(output, engine='xlsxwriter', datetime_format='yyyy-mm-dd hh:mm', engine_kwargs={'options': {
             'strings_to_formulas': False, 'strings_to_urls': False}}) as writer:
-        ordered = frame.sort_values(['发布时间 UTC', '视频ID'], ascending=[False, True]) if not frame.empty else frame
         ordered.to_excel(writer, sheet_name='Latest Videos', index=False, na_rep='N/A')
         sheet = writer.sheets['Latest Videos']
         sheet.freeze_panes(1, 2)
-        sheet.autofilter(0, 0, len(ordered), len(COLUMNS)-1)
-        sheet.set_column(0, len(COLUMNS)-1, 24)
-        sheet.set_column(1, 1, 55)
-        for label in ['视频链接', '频道链接']:
+        sheet.autofilter(0, 0, len(ordered), len(ordered.columns)-1)
+        sheet.set_column(0, len(ordered.columns)-1, 24)
+        sheet.set_column(1, 1, 16, writer.book.add_format({'num_format':'#,##0'}))
+        sheet.set_column(3, 3, 55)
+        link_format = writer.book.add_format({'font_color':'blue', 'underline':1})
+        for label, url_column in [('频道名称','频道链接'), ('视频标题','视频链接'), ('视频链接','视频链接'), ('频道链接','频道链接')]:
             col = ordered.columns.get_loc(label)
-            for row, value in enumerate(ordered[label], 1):
-                if isinstance(value, str) and value.startswith('https://www.youtube.com/'):
-                    sheet.write_url(row, col, value)
+            for row_index, (_, row) in enumerate(ordered.iterrows(), 1):
+                url = row[url_column]
+                if isinstance(url, str) and url.startswith('https://www.youtube.com/'):
+                    sheet.write_url(row_index, col, url, link_format, str(row[label]))
     return output.getvalue()
