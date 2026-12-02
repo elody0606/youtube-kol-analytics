@@ -51,3 +51,28 @@ macOS：创建虚拟环境使用 `python3 -m venv .venv`，安装和启动使用
 ```
 
 测试使用演示数据及Mock API，覆盖独立入口、频道去重、指标、错误重试及Excel导出，不要求真实密钥。开发验证环境为macOS，Windows命令已静态检查，尚需在Windows实机验证安装与启动。
+
+
+## Streamlit Community Cloud 部署（无需公司电脑安装 Python）
+
+1. 确认云端适配 PR 已合并到 main；也可以先选择 PR 分支试部署。
+2. 打开 https://share.streamlit.io/ ，登录并连接 GitHub。私有仓库需授权 Community Cloud 访问该仓库；若列表里找不到，检查 GitHub 账号与私有仓库授权。
+3. 点击 **Create app / Deploy an app**，选择从现有 GitHub 仓库部署。
+4. Repository 填 `elody0606/youtube-kol-analytics`；Branch 填 `main`（PR未合并时填 `codex/streamlit-cloud`）；Main file path 填 `app.py`。可自定义应用网址。
+5. 打开 **Advanced settings**，Python 选择 **3.12**。在 **Secrets** 中填写以下 TOML（仅将占位内容替换为自己的密钥，保留英文双引号）：
+
+```toml
+YOUTUBE_API_KEY = "在Streamlit网页私下填写真实密钥"
+```
+
+6. 点击 **Save**，再点击 **Deploy**，等待依赖安装和启动。不要将真实 Secrets 粘贴到 GitHub 文件、Issue、PR 或聊天。
+7. 首次打开勾选「演示模式」，点击开始采集，检查排名及下载。确认后取消演示，用一个关键词、少量视频和频道做首次真实采集。真实采集会消耗你所配置项目的API配额。
+8. 后续更换密钥：应用的 **Settings → Secrets** 中修改并保存，按页面提示重启应用。无需修改代码。
+
+密钥读取优先级：Streamlit Secrets → 系统环境变量 → 项目根目录 `.env`。没有Secrets文件时本地仍正常运行。未配置密钥也能运行演示；只有真实采集会提示配置。`.streamlit/secrets.toml` 已加入Git忽略规则。
+
+requirements.txt 可用于Cloud Linux环境，现有依赖均无需额外系统软件，Excel在内存生成，无本机路径或数据库依赖。保留原版本范围，没有新增依赖。Python 3.12时不安装只针对旧版Mac Python的urllib3<2条件依赖。
+
+云端访问控制请使用Community Cloud的分享/可见性设置，按团队需求限制访问。本工具没有额外登录模块；能够使用应用的人可触发调用同一项目配额。会话数据不会作为长期存储，重启/休眠后应重新采集，请及时下载Excel。不要依赖本地 `.env` 被上传到云端。密钥若限制为本机IP，可能无法从云端使用，请在Google Cloud核对限制；仍应将API范围限定为YouTube Data API v3。
+
+官方文档：[部署](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy)、[Secrets管理](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/secrets-management)。开发离线测试在Mac执行，Cloud Linux/Python 3.12的最终启动需部署后检查。
