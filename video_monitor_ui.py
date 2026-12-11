@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 import streamlit as st
 from analytics import YouTubeClient
 from config import get_api_key
-from video_relevance import DEFAULT_VIDEO_KEYWORDS
+from video_relevance import DEFAULT_VIDEO_KEYWORDS, MODES, CUSTOM_MODE, filter_config, filter_description
 from video_presentation import video_table_html
 from video_monitor import search_videos, export_videos, quota_estimate
 
@@ -12,6 +12,17 @@ from video_monitor import search_videos, export_videos, quota_estimate
 def render():
     st.title('新视频监测')
     st.caption('按视频发现 Reaction、介绍、讨论及转载；不参与KOL评分，不设频道数量或播放量门槛。')
+    relevance_mode = st.selectbox('相关性过滤模式', MODES)
+    alias_text = st.text_area('目标游戏名称或别名（每行一个）', '', key='video_relevance_aliases') if relevance_mode == CUSTOM_MODE else ''
+    aliases = alias_text.splitlines()
+    try:
+        filter_config(relevance_mode, aliases)
+        valid_filter = True
+        st.caption(filter_description(relevance_mode, aliases))
+    except ValueError as exc:
+        valid_filter = False
+        st.warning(str(exc))
+    st.caption('搜索关键词决定API检索；相关性名称仅用于返回视频的本地过滤，两者互相独立。')
     today = datetime.now(timezone.utc).date()
     with st.form('video_search'):
         start = st.date_input('开始日期（UTC，包含当天）', today-timedelta(days=7))
@@ -21,7 +32,7 @@ def render():
         count = st.number_input('每个关键词最多搜索视频数', 1, 500, 50)
         st.caption('每页最多50条；每词最多ceil(上限/50)页。单次最多20词。重复视频合并但保留所有匹配关键词。')
         submit = st.form_submit_button('搜索新视频', type='primary')
-    if submit:
+    if submit and valid_filter:
         queries = [x.strip() for x in text.splitlines() if x.strip()]
         if start > end:
             st.error('开始日期不能晚于结束日期。')
@@ -34,7 +45,7 @@ def render():
             else:
                 st.info('本次最多计划搜索 %s 页（不含重试）；每页需要搜索请求，详情批量读取另计。' % (len(queries)*math.ceil(count/50)))
                 with st.spinner('搜索中…'):
-                    frame, warnings, calls, diagnostics = search_videos(YouTubeClient(key), start, end, queries, int(count), excluded.splitlines())
+                    frame, warnings, calls, diagnostics = search_videos(YouTubeClient(key), start, end, queries, int(count), excluded.splitlines(), relevance_mode, aliases)
                 st.session_state['video_monitor_result'] = (frame, warnings, calls, diagnostics, start, end)
     with st.expander('已知视频 URL / ID 搜索诊断'):
         st.caption('独立诊断会调用详情API及限定页数的搜索API，消耗配额；不会向正常搜索结果或Excel补入已知视频。')
@@ -46,7 +57,7 @@ def render():
             diag_excluded = st.text_area('诊断排除频道ID（每行一个）', excluded)
             diag_count = st.number_input('诊断每关键词搜索上限', 1, 500, int(count))
             run_diagnostic = st.form_submit_button('执行已知视频诊断（消耗API配额）')
-        if run_diagnostic:
+        if run_diagnostic and valid_filter:
             from video_diagnostics import diagnose_video, parse_video_id
             try:
                 parse_video_id(known)
@@ -58,12 +69,13 @@ def render():
                 else:
                     with st.spinner('独立诊断中…'):
                         st.session_state['known_video_diagnostic'] = diagnose_video(YouTubeClient(key), known,
-                            diag_start, diag_end, diag_keywords.splitlines(), int(diag_count), diag_excluded.splitlines())
+                            diag_start, diag_end, diag_keywords.splitlines(), int(diag_count), diag_excluded.splitlines(), relevance_mode, aliases)
             except ValueError as exc:
                 st.error(str(exc))
         if 'known_video_diagnostic' in st.session_state:
             report = st.session_state['known_video_diagnostic']
             st.caption('上次执行的诊断目标：' + report['videoId'])
+            st.caption('诊断执行时模式：' + report.get('相关性模式', MODES[0]) + '；名称：' + '、'.join(report.get('过滤名称', [])))
             if report.get('relevance'):
                 st.write('相关性判断：', report['relevance'])
             if report['metadata']:
@@ -74,7 +86,8 @@ def render():
                 st.warning(warning)
             st.dataframe(report['queries'], hide_index=True, width='stretch')
             st.write('诊断请求估算：', quota_estimate(report['calls']))
-    st.caption('仅保留标题或简介明确提及City Masterplan或城市蓝图的视频，兼容大小写、空格、标点及繁体；泛城建词不作相关依据。API搜索并不保证精确或完整，仍建议人工审核。')
+    if valid_filter:
+        st.caption('当前模式：' + relevance_mode + '。' + filter_description(relevance_mode, aliases) + 'API搜索并不保证精确或完整，仍建议人工审核。')
     if 'video_monitor_result' in st.session_state:
         frame, warnings, calls, diagnostics, a, b = st.session_state['video_monitor_result']
         st.caption('显示的是上次已执行搜索：UTC %s 至 %s（含首尾日期）；修改条件后需再次点击搜索。' % (a, b))
