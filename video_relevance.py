@@ -24,3 +24,36 @@ def relevance(snippet):
     if REAL_WORLD.search(title) and not GAME.search(title + ' ' + description):
         return {'相关': False, '原因': '明确的现实城市规划或房地产语境，未见游戏语境', '命中字段': '、'.join(fields)}
     return {'相关': True, '原因': '明确提及完整游戏名', '命中字段': '、'.join(fields)}
+
+MODE_CITY = 'City Masterplan 专属过滤'
+MODE_CUSTOM = '自定义游戏名称过滤'
+MODE_OFF = '关闭相关性过滤'
+MODES = (MODE_CITY, MODE_CUSTOM, MODE_OFF)
+
+def custom_names(value):
+    """Normalize aliases without treating search queries as filter names."""
+    if isinstance(value, str):
+        value = value.splitlines()
+    names = []
+    for item in (value or ()):
+        name = normalize(item.strip().strip('"“”'))
+        if name and name not in names:
+            names.append(name)
+    return names
+
+def judge(snippet, mode=MODE_CITY, names=()):
+    if mode == MODE_CITY:
+        return relevance(snippet)
+    if mode == MODE_OFF:
+        return {'相关': True, '原因': '已关闭游戏名称相关性过滤', '命中字段': ''}
+    if mode != MODE_CUSTOM:
+        raise ValueError('未知相关性过滤模式')
+    aliases = custom_names(names)
+    if not aliases:
+        raise ValueError('自定义模式至少需要一个游戏名称或别名。')
+    title, description = normalize(snippet.get('title')), normalize(snippet.get('description'))
+    fields = []
+    for label, content in [('标题', title), ('简介', description)]:
+        if any(re.search(r'(?<!\\w)' + re.escape(alias) + r'(?!\\w)', content) for alias in aliases):
+            fields.append(label)
+    return {'相关': bool(fields), '原因': '命中自定义游戏名称或别名' if fields else '标题和简介均未命中自定义游戏名称或别名', '命中字段': '、'.join(fields)}
