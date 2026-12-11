@@ -4,7 +4,7 @@ from io import BytesIO
 
 import pandas as pd
 from analytics import APIError, date, number
-from video_relevance import relevance
+from video_relevance import relevance, filter_config, CITY_MODE
 
 COLUMNS = ['视频ID', '标题', '视频链接', '频道ID', '频道名称', '频道链接', '发布时间 UTC',
            '播放量', '点赞数', '评论数', '匹配关键词']
@@ -24,7 +24,9 @@ def stamp(value):
     return value.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z')
 
 
-def search_videos(client, start_day, end_day, keywords, per_keyword=50, excluded_ids=()):
+def search_videos(client, start_day, end_day, keywords, per_keyword=50, excluded_ids=(), relevance_mode=CITY_MODE, aliases=()):
+    config = filter_config(relevance_mode, aliases)
+    aliases = config['过滤名称']
     start, end = utc_bounds(start_day, end_day)
     if not 1 <= per_keyword <= 500:
         raise ValueError('每关键词结果上限必须为1至500。')
@@ -45,7 +47,7 @@ def search_videos(client, start_day, end_day, keywords, per_keyword=50, excluded
     now = datetime.now(timezone.utc)
     fatal = False
     diagnostics = {'搜索返回条数': 0, '重复视频条数': 0, '官方ID排除': 0,
-                   '时间或可见性排除': 0, '详情不可用': 0, '相关性过滤': 0, '相关性过滤明细': []}
+                   '时间或可见性排除': 0, '详情不可用': 0, '相关性过滤': 0, '相关性过滤明细': [], **config}
     for keyword in queries:
         if fatal:
             break
@@ -99,7 +101,7 @@ def search_videos(client, start_day, end_day, keywords, per_keyword=50, excluded
                         video.get('status', {}).get('privacyStatus') != 'public'):
                         diagnostics['时间或可见性排除'] += 1
                         continue
-                    judgment = relevance(snippet)
+                    judgment = relevance(snippet, relevance_mode, aliases)
                     if not judgment['相关']:
                         diagnostics['相关性过滤'] += 1
                         diagnostics['相关性过滤明细'].append({'视频ID': video['id'],
