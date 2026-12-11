@@ -3,7 +3,7 @@ import re
 from urllib.parse import urlparse, parse_qs
 from analytics import APIError, date
 from video_monitor import utc_bounds, stamp
-from video_relevance import relevance, normalize
+from video_relevance import judge, normalize, MODE_CITY
 
 
 def parse_video_id(value):
@@ -26,7 +26,8 @@ def parse_video_id(value):
     return vid
 
 
-def diagnose_video(client, value, start_day, end_day, keywords, per_keyword=50, excluded_ids=()):
+def diagnose_video(client, value, start_day, end_day, keywords, per_keyword=50, excluded_ids=(), relevance_mode=MODE_CITY, relevance_names=()):
+    judge({}, relevance_mode, relevance_names)  # validate before API calls
     vid = parse_video_id(value)
     start, end = utc_bounds(start_day, end_day)
     if not 1 <= per_keyword <= 500:
@@ -57,7 +58,8 @@ def diagnose_video(client, value, start_day, end_day, keywords, per_keyword=50, 
         return finish()
     video = videos[0]
     s, status = video.get('snippet', {}), video.get('status', {})
-    judgment = relevance(s)
+    judgment = judge(s, relevance_mode, relevance_names)
+    report['relevance_mode'] = relevance_mode
     report['relevance'] = judgment
     report['findings'].append(('相关性通过：' if judgment['相关'] else '相关性过滤：') + judgment['原因'])
     published = date(s['publishedAt']) if s.get('publishedAt') else None
@@ -119,6 +121,6 @@ def diagnose_video(client, value, start_day, end_day, keywords, per_keyword=50, 
             report['findings'].append('部分搜索未完成，不能视为已穷尽关键词结果。')
         if not any(q['标题简介字面包含关键词'] for q in report['queries']):
             report['findings'].append('关键词字面不匹配提示：标题/简介未包含原始完整搜索词；YouTube搜索并非字面匹配，不能据此断定未返回原因。')
-    report['findings'].append('新视频监测要求标题或简介明确提及完整游戏名，不设频道数量限制；按ID详情只展示于诊断，不会插入搜索列表或Excel。')
+    report['findings'].append('新视频监测采用当前选择的相关性过滤模式，不设频道数量限制；按ID详情只展示于诊断，不会插入搜索列表或Excel。')
     return finish()
 
