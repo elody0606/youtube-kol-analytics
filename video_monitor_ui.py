@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 import streamlit as st
 from analytics import YouTubeClient
 from config import get_api_key
-from video_relevance import DEFAULT_VIDEO_KEYWORDS
+from video_relevance import DEFAULT_VIDEO_KEYWORDS, MODE_CITY, MODE_CUSTOM, MODE_OFF, MODES, custom_names
 from video_presentation import video_table_html
 from video_monitor import search_videos, export_videos, quota_estimate
 
@@ -17,6 +17,8 @@ def render():
         start = st.date_input('开始日期（UTC，包含当天）', today-timedelta(days=7))
         end = st.date_input('结束日期（UTC，包含当天）', today)
         text = st.text_area('搜索关键词（每行一个）', DEFAULT_VIDEO_KEYWORDS)
+        mode = st.selectbox('相关性过滤模式', MODES, index=0)
+        names_text = st.text_area('目标游戏名称或别名（每行一个，仅自定义模式使用）', 'Citystate Metropolis', help='与搜索关键词独立；仅在自定义模式生效。')
         excluded = st.text_area('排除官方 Channel ID（每行一个，可留空）', '')
         count = st.number_input('每个关键词最多搜索视频数', 1, 500, 50)
         st.caption('每页最多50条；每词最多ceil(上限/50)页。单次最多20词。重复视频合并但保留所有匹配关键词。')
@@ -27,6 +29,8 @@ def render():
             st.error('开始日期不能晚于结束日期。')
         elif not queries or len(queries) > 20:
             st.error('请输入1至20个关键词。')
+        elif mode == MODE_CUSTOM and not custom_names(names_text):
+            st.error('自定义过滤模式至少需要一个目标游戏名称或别名。')
         else:
             key = get_api_key()
             if not key:
@@ -34,10 +38,11 @@ def render():
             else:
                 st.info('本次最多计划搜索 %s 页（不含重试）；每页需要搜索请求，详情批量读取另计。' % (len(queries)*math.ceil(count/50)))
                 with st.spinner('搜索中…'):
-                    frame, warnings, calls, diagnostics = search_videos(YouTubeClient(key), start, end, queries, int(count), excluded.splitlines())
-                st.session_state['video_monitor_result'] = (frame, warnings, calls, diagnostics, start, end)
+                    frame, warnings, calls, diagnostics = search_videos(YouTubeClient(key), start, end, queries, int(count), excluded.splitlines(), mode, names_text.splitlines())
+                st.session_state['video_monitor_result'] = (frame, warnings, calls, diagnostics, start, end, mode, tuple(custom_names(names_text)))
     with st.expander('已知视频 URL / ID 搜索诊断'):
         st.caption('独立诊断会调用详情API及限定页数的搜索API，消耗配额；不会向正常搜索结果或Excel补入已知视频。')
+        st.caption('诊断采用当前页面所选相关性过滤模式；如修改模式，请重新执行诊断。')
         with st.form('known_video_diagnostic_form'):
             known = st.text_input('已知视频URL或ID')
             diag_start = st.date_input('诊断开始日期（UTC）', start)
@@ -58,12 +63,12 @@ def render():
                 else:
                     with st.spinner('独立诊断中…'):
                         st.session_state['known_video_diagnostic'] = diagnose_video(YouTubeClient(key), known,
-                            diag_start, diag_end, diag_keywords.splitlines(), int(diag_count), diag_excluded.splitlines())
+                            diag_start, diag_end, diag_keywords.splitlines(), int(diag_count), diag_excluded.splitlines(), mode, names_text.splitlines())
             except ValueError as exc:
                 st.error(str(exc))
         if 'known_video_diagnostic' in st.session_state:
             report = st.session_state['known_video_diagnostic']
-            st.caption('上次执行的诊断目标：' + report['videoId'])
+            st.caption('上次执行的诊断目标：' + report['videoId'] + '；过滤模式：' + report.get('relevance_mode', MODE_CITY))
             if report.get('relevance'):
                 st.write('相关性判断：', report['relevance'])
             if report['metadata']:
@@ -74,10 +79,10 @@ def render():
                 st.warning(warning)
             st.dataframe(report['queries'], hide_index=True, width='stretch')
             st.write('诊断请求估算：', quota_estimate(report['calls']))
-    st.caption('仅保留标题或简介明确提及City Masterplan或城市蓝图的视频，兼容大小写、空格、标点及繁体；泛城建词不作相关依据。API搜索并不保证精确或完整，仍建议人工审核。')
+    st.caption({MODE_CITY: '专属模式：保留现有City Masterplan/城市蓝图匹配及现实规划排除规则。', MODE_CUSTOM: '自定义模式：标题或简介命中任一游戏名称/别名即保留。', MODE_OFF: '关闭过滤：不按游戏名称排除，但仍执行日期、公开状态及官方频道排除。'}[mode] + ' 搜索关键词与过滤名称相互独立；API搜索并不保证完整，仍需人工审核。')
     if 'video_monitor_result' in st.session_state:
-        frame, warnings, calls, diagnostics, a, b = st.session_state['video_monitor_result']
-        st.caption('显示的是上次已执行搜索：UTC %s 至 %s（含首尾日期）；修改条件后需再次点击搜索。' % (a, b))
+        frame, warnings, calls, diagnostics, a, b, saved_mode, saved_names = st.session_state['video_monitor_result']
+        st.caption('显示的是上次已执行搜索：UTC %s 至 %s（含首尾日期）；过滤模式：%s；过滤名称：%s。修改条件后需再次点击搜索。' % (a, b, saved_mode, '、'.join(saved_names) if saved_mode == MODE_CUSTOM else '不适用'))
         for warning in warnings:
             st.warning(warning)
         st.write('实际请求及估算：', quota_estimate(calls))
